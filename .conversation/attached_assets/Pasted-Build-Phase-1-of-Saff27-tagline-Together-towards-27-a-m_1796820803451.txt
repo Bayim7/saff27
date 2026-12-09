@@ -1,0 +1,22 @@
+Build Phase 1 of "Saff27" (tagline: "Together towards 27×"), a mobile-first web app helping university students coordinate congregational prayers (Jama'ah) on campuses with an interfaith/dorm prayer room and makeshift spots (like the library ground floor).
+
+STRICT TECH STACK (do NOT use React, Node.js, or a separate JS build step):
+- Backend: Python 3, FastAPI, SQLModel, Replit PostgreSQL (using DATABASE_URL env var, falling back to local SQLite if unset).
+- Frontend: Jinja2 templates + HTMX (via CDN) + Tailwind CSS (via CDN).
+- Keep the code clean and modular: app/main.py, app/database.py, app/models.py, app/seed.py, app/templates/.
+
+PHASE 1 REQUIREMENTS ONLY:
+1. Zero-login guest identity: Automatically assign every visitor an anonymous guest_id and display_name (default "Guest Student") stored in HTTP cookies. Let users click their name pill in the header to rename themselves quickly.
+2. Database tables (SQLModel):
+   - Spot: id, name, spot_type ("interfaith_room" or "makeshift"), location_notes, has_wudu (bool), has_partition (bool), status ("clear" or "busy").
+   - JamaahSlot: id, spot_id (FK), prayer_name ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Taraweeh"), scheduled_time (datetime), walk_meetup_point (optional str), walk_meetup_time (optional str), has_extra_mat (bool), iftar_notes (optional str), created_by_guest_id (str).
+   - RSVP: id, slot_id (FK), guest_id (str), display_name (str), is_imam (bool), running_late (bool).
+3. Dynamic time-proof seeding (app/seed.py): On startup, if there are no slots scheduled for TODAY, automatically seed 3 realistic upcoming slots relative to today's date:
+   - Dhuhr at "Dorm Interfaith Prayer Room" (interfaith_room, walk meetup: "Library Main Entrance, 5 mins before") with 1 attendee so judges can immediately unlock 27× by clicking Join.
+   - Asr at "Library Ground Floor — Quiet Corner" (makeshift, has_extra_mat=True) with 2 attendees.
+   - Maghrib at "Dorm Interfaith Prayer Room" (interfaith_room, iftar_notes="Bringing dates & water to share") with 3 attendees.
+4. Core UI & HTMX interaction:
+   - Calm emerald-and-slate mobile-first layout (max-w-md centered).
+   - Each Jama'ah card displays the "27× Mechanic": if 1 attendee, show an amber pill "Needs 1 more for 27×"; if 2+ attendees, show an emerald pill "27× Unlocked · X going".
+   - Clicking "Join / Leave" sends an HTMX POST request and swaps only that single card partial (partials/slot_card.html) without reloading the page.
+5. Judge utilities: Add a GET /health endpoint returning {"status": "ok"} and a subtle "Reset Demo Data" button in the footer.

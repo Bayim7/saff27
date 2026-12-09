@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Header -->
+<header class="flex items-center justify-between gap-3 pb-5">
+  <div class="flex items-center gap-2.5">
+    <div
+      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm shadow-emerald-900/10"
+      aria-hidden="true"
+    >
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M6 19v-7a6 6 0 0112 0v7" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 19v-4.5a2.5 2.5 0 015 0V19" />
+      </svg>
+    </div>
+    <div>
+      <h1 class="font-display text-lg font-bold leading-tight tracking-tight text-slate-900">
+        Saff27
+      </h1>
+      <p class="text-xs font-medium text-emerald-700">
+        Together towards 27×
+      </p>
+    </div>
+  </div>
+
+  <!-- Zero-login Guest Identity Pill -->
+  <div id="guest-name-container" class="flex shrink-0 items-center">
+    {% include "partials/name_pill.html" %}
+  </div>
+</header>
+
+<!-- Today's Campus Banner -->
+<section class="mb-4 rounded-2xl border border-emerald-200/70 bg-emerald-900 px-4 py-3.5 text-white shadow-sm">
+  <div class="flex items-center justify-between gap-2">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+        Today on Campus · {{ today_label }}
+      </p>
+      <p class="mt-0.5 text-sm font-medium text-emerald-50">
+        Join a Jama'ah with 2+ students to unlock 27× reward together.
+      </p>
+    </div>
+    <span
+      class="shrink-0 rounded-xl bg-white/10 px-2.5 py-1.5 text-center font-display text-sm font-bold text-emerald-100 ring-1 ring-inset ring-white/15"
+    >
+      27×
+    </span>
+  </div>
+</section>
+
+<!-- Jama'ah Slots Feed -->
+<main class="flex-1 space-y-3.5">
+  {% for card in slot_cards %}
+    {% with
+      slot=card.slot,
+      spot=card.spot,
+      rsvps=card.rsvps,
+      attendee_count=card.attendee_count,
+      is_joined=card.is_joined,
+      guest_id=card.guest_id
+    %}
+      {% include "partials/slot_card.html" %}
+    {% endwith %}
+  {% else %}
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+      <p class="text-sm font-medium text-slate-700">No Jama'ah slots scheduled for today yet.</p>
+      <p class="mt-1 text-xs text-slate-500">Use Reset Demo Data below to seed today's campus prayers.</p>
+    </div>
+  {% endfor %}
+</main>
+
+<!-- Footer with subtle Judge Utility -->
+<footer class="mt-8 flex items-center justify-between border-t border-slate-200/80 pt-4 text-xs text-slate-400">
+  <span>Saff27 · Campus Jama'ah</span>
+  <form method="post" action="/demo/reset">
+    <button
+      type="submit"
+      hx-post="/demo/reset"
+      class="rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+    >
+      Reset Demo Data
+    </button>
+  </form>
+</footer>
+{% endblock %}
