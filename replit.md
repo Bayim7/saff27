@@ -4,7 +4,8 @@ Mobile-first web app helping university students coordinate congregational praye
 
 ## Run & Operate
 
-- Workflow `Start application`: `.pythonlibs/bin/uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload` (port 5000)
+- Managed workflow `artifacts/saff27: web`: runs `uv run --project ../.. --frozen --no-sync uvicorn app.main:app --app-dir ../.. --host 0.0.0.0 --port $PORT --reload` (registered at `previewPath = "/"`, port `21489`)
+- Production config: `artifacts/saff27/.replit-artifact/artifact.toml` builds with `uv sync --frozen --no-progress`, runs `uv run --frozen --no-sync uvicorn app.main:app --host 0.0.0.0 --port 21489`, routes `paths = ["/"]`, and checks `/health` for startup readiness
 - Health check: `GET /health` -> `{"status": "ok"}`
 - Required env: `DATABASE_URL` — Replit PostgreSQL connection string (falls back to local `sqlite:///./saff27.db` when unset)
 

@@ -1,0 +1,33 @@
+kind = "web"
+previewPath = "/"
+title = "Saff27"
+description = "Saff27 mobile-first campus Jama'ah coordination web app built with Python FastAPI, SQLModel, PostgreSQL, Jinja2, HTMX, and Tailwind CSS."
+version = "1.0.0"
+id = "artifacts/saff27"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21489
+
+[services.env]
+PORT = "21489"
+BASE_PATH = "/"
+
+[services.development]
+run = "uv run --project ../.. --frozen --no-sync uvicorn app.main:app --app-dir ../.. --host 0.0.0.0 --port $PORT --reload"
+
+[services.production]
+
+[services.production.build]
+args = [ "uv", "sync", "--frozen", "--no-progress" ]
+
+[services.production.run]
+args = [ "uv", "run", "--frozen", "--no-sync", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "21489" ]
+
+[services.production.run.env]
+PORT = "21489"
+
+[services.production.health.startup]
+path = "/health"
