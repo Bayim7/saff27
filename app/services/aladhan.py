@@ -9,10 +9,10 @@ import httpx
 PRAYER_ORDER = ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
 
 FALLBACK_TIMINGS: dict[str, str] = {
-    "Fajr": "05:30",
-    "Dhuhr": "12:45",
+    "Fajr": "05:40",
+    "Dhuhr": "13:00",
     "Asr": "15:45",
-    "Maghrib": "18:15",
+    "Maghrib": "18:10",
     "Isha": "19:45",
 }
 
