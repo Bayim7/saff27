@@ -20,9 +20,10 @@ Mobile-first web app helping university students coordinate congregational praye
 - `app/models.py` — SQLModel tables (`Spot`, `JamaahSlot`, `RSVP`)
 - `app/seed.py` — Dynamic today-relative startup seeding and `reset_demo_data()`
 - `app/templates/` — `base.html`, `index.html`, and HTMX partials (`partials/slot_card.html`, `partials/name_pill.html`, `partials/name_edit.html`)
-- `requirements.txt` — Python dependencies
+- `pyproject.toml` / `uv.lock` — Python dependencies managed by `uv`
 
 ## Gotchas
 
+- Do not add a root `requirements.txt` alongside `pyproject.toml`/`uv.lock` on `python-base-3.13`: Replit's publish packager will invoke `pip install -r requirements.txt` and fail with `externally-managed-environment`. Manage Python packages with `uv` (`pyproject.toml` + `uv.lock`).
 - SQLAlchemy 2.1 defaults plain `postgresql://` URLs to `psycopg` v3; `app/database.py` normalizes `postgres://` and `postgresql://` to `postgresql+psycopg2://` to match `psycopg2-binary`.
 - SQLModel 0.0.50 enforces timezone-aware datetimes by default; all `scheduled_time` values and day-window queries use `timezone.utc`.
