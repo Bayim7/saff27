@@ -1,0 +1,21 @@
+{% for card in slot_cards %}
+  {% with
+    slot=card.slot,
+    spot=card.spot,
+    rsvps=card.rsvps,
+    attendee_count=card.attendee_count,
+    is_joined=card.is_joined,
+    my_rsvp=card.my_rsvp,
+    has_imam=card.has_imam,
+    imam_names=card.imam_names,
+    running_late_names=card.running_late_names,
+    guest_id=card.guest_id
+  %}
+    {% include "partials/slot_card.html" %}
+  {% endwith %}
+{% else %}
+  <div class="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+    <p class="text-sm font-medium text-slate-700">No Jama'ah slots scheduled for today yet.</p>
+    <p class="mt-1 text-xs text-slate-500">Tap "+ Start a Saff" above or Reset Demo Data below.</p>
+  </div>
+{% endfor %}

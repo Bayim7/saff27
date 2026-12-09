@@ -8,19 +8,21 @@ Mobile-first web app helping university students coordinate congregational praye
 - Production config: `artifacts/saff27/.replit-artifact/artifact.toml` builds with `uv sync --frozen --no-progress`, runs `uv run --frozen --no-sync uvicorn app.main:app --host 0.0.0.0 --port 21489`, routes `paths = ["/"]`, and checks `/health` for startup readiness
 - Health check: `GET /health` -> `{"status": "ok"}`
 - Required env: `DATABASE_URL` — Replit PostgreSQL connection string (falls back to local `sqlite:///./saff27.db` when unset)
+- Optional env: `CAMPUS_CITY` (default `Linz`), `CAMPUS_COUNTRY` (default `Austria`) — configures the Aladhan API prayer-times strip
 
 ## Stack
 
-- Backend: Python 3.13, FastAPI, SQLModel, PostgreSQL (`psycopg2-binary`) with SQLite fallback
+- Backend: Python 3.13, FastAPI, SQLModel, `httpx`, PostgreSQL (`psycopg2-binary`) with SQLite fallback
 - Frontend: Jinja2 templates, HTMX (CDN), Tailwind CSS (CDN) — no React, Node.js, or JS build step
 
 ## Where things live
 
-- `app/main.py` — FastAPI routes, cookie-based guest identity, HTMX endpoints, `/health`, and `/demo/reset`
+- `app/main.py` — FastAPI routes, cookie-based guest identity, HTMX endpoints (`/partials/slots`, `/slots`, `/slots/{id}/toggle-rsvp`, `/slots/{id}/toggle-imam`, `/slots/{id}/toggle-late`), `/health`, and `/demo/reset`
+- `app/services/aladhan.py` — Async `httpx` Aladhan API client with in-memory daily cache and fallback timings
 - `app/database.py` — Database URL resolution (`DATABASE_URL` -> PostgreSQL, fallback to SQLite) and engine/session setup
 - `app/models.py` — SQLModel tables (`Spot`, `JamaahSlot`, `RSVP`)
 - `app/seed.py` — Dynamic today-relative startup seeding and `reset_demo_data()`
-- `app/templates/` — `base.html`, `index.html`, and HTMX partials (`partials/slot_card.html`, `partials/name_pill.html`, `partials/name_edit.html`)
+- `app/templates/` — `base.html`, `index.html`, and HTMX partials (`partials/slot_list.html`, `partials/slot_card.html`, `partials/name_pill.html`, `partials/name_edit.html`)
 - `pyproject.toml` / `uv.lock` — Python dependencies managed by `uv`
 
 ## Gotchas

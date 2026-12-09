@@ -53,7 +53,7 @@
     {% endif %}
   </div>
 
-  <!-- Spot details & amenities -->
+  <!-- Spot details & amenities + Imam Confirmed badge -->
   {% if spot %}
   <div class="mt-2.5 space-y-2">
     {% if spot.location_notes %}
@@ -67,6 +67,15 @@
     {% endif %}
 
     <div class="flex flex-wrap items-center gap-1.5">
+      {% if has_imam %}
+      <span class="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-200/80">
+        <svg class="h-3 w-3 text-teal-600" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M16.704 5.29a1 1 0 010 1.414l-7.2 7.2a1 1 0 01-1.414 0l-3.2-3.2a1 1 0 111.414-1.414l2.493 2.493 6.493-6.493a1 1 0 011.414 0z" clip-rule="evenodd" />
+        </svg>
+        Imam Confirmed
+      </span>
+      {% endif %}
+
       {% if spot.spot_type == "interfaith_room" %}
       <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
         Interfaith Room
@@ -100,6 +109,20 @@
       </span>
       {% endif %}
     </div>
+  </div>
+  {% endif %}
+
+  <!-- Waiting indicator when someone is 2 mins away -->
+  {% if running_late_names %}
+  <div class="mt-3 flex items-center gap-2 rounded-xl bg-amber-50/90 px-3 py-2 text-xs text-amber-900 ring-1 ring-inset ring-amber-200/80">
+    <span class="relative flex h-2 w-2 shrink-0">
+      <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+      <span class="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+    </span>
+    <span>
+      <span class="font-semibold">Hold briefly:</span>
+      {{ running_late_names | join(", ") }} {{ "is" if running_late_names | length == 1 else "are" }} 2 mins away
+    </span>
   </div>
   {% endif %}
 
@@ -145,6 +168,11 @@
             Imam
           </span>
           {% endif %}
+          {% if rsvp.running_late %}
+          <span class="rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">
+            2m away
+          </span>
+          {% endif %}
         </span>
         {% endfor %}
       {% else %}
@@ -153,8 +181,42 @@
     </div>
   </div>
 
-  <!-- Action Button (HTMX single-card swap) -->
-  <div class="mt-3.5">
+  <!-- Joined-user quick HTMX toggles: Volunteer as Imam & 2 mins away -->
+  {% if is_joined and my_rsvp %}
+  <div class="mt-3 grid grid-cols-2 gap-2">
+    <button
+      type="button"
+      hx-post="/slots/{{ slot.id }}/toggle-imam"
+      hx-target="#slot-card-{{ slot.id }}"
+      hx-swap="outerHTML"
+      hx-disabled-elt="this"
+      class="inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-500/25 {% if my_rsvp.is_imam %}border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100/70{% else %}border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40{% endif %}"
+    >
+      <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10 3a3 3 0 110 6 3 3 0 010-6zm-5 13a5 5 0 0110 0" />
+      </svg>
+      <span>{{ "Leading as Imam" if my_rsvp.is_imam else "Volunteer as Imam" }}</span>
+    </button>
+
+    <button
+      type="button"
+      hx-post="/slots/{{ slot.id }}/toggle-late"
+      hx-target="#slot-card-{{ slot.id }}"
+      hx-swap="outerHTML"
+      hx-disabled-elt="this"
+      class="inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-amber-500/25 {% if my_rsvp.running_late %}border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100/70{% else %}border-slate-200 bg-white text-slate-700 hover:border-amber-300 hover:bg-amber-50/40{% endif %}"
+    >
+      <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="10" cy="10" r="7" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10 6.5V10l2.5 1.5" />
+      </svg>
+      <span>{{ "On my way (2m)" if my_rsvp.running_late else "2 mins away" }}</span>
+    </button>
+  </div>
+  {% endif %}
+
+  <!-- Primary Join / Leave Action Button (HTMX single-card swap) -->
+  <div class="mt-3">
     <button
       type="button"
       hx-post="/slots/{{ slot.id }}/toggle-rsvp"

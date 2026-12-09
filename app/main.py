@@ -12,13 +12,15 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from app.database import create_db_and_tables, engine, get_session
-from app.models import JamaahSlot, RSVP
+from app.models import JamaahSlot, RSVP, Spot
 from app.seed import reset_demo_data, seed_today_if_empty
+from app.services.aladhan import get_today_prayer_times
 
 GUEST_ID_COOKIE = "saff27_guest_id"
 DISPLAY_NAME_COOKIE = "saff27_display_name"
 DEFAULT_DISPLAY_NAME = "Guest Student"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # 1 year
+VALID_PRAYERS = ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Taraweeh")
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -87,7 +89,16 @@ def _today_slots(session: Session) -> list[JamaahSlot]:
         .where(JamaahSlot.scheduled_time < end)
         .order_by(JamaahSlot.scheduled_time)
     )
-    return list(session.exec(statement).all())
+    slots = list(session.exec(statement).all())
+    # Keep newly created user slots at the top (newest first) so 5s polling
+    # matches afterbegin prepends, while seeded slots stay in prayer-time order.
+    user_slots = sorted(
+        [s for s in slots if not s.created_by_guest_id.startswith("seed-")],
+        key=lambda s: s.id or 0,
+        reverse=True,
+    )
+    seed_slots = [s for s in slots if s.created_by_guest_id.startswith("seed-")]
+    return user_slots + seed_slots
 
 
 def _get_slot_with_relations(session: Session, slot_id: int) -> JamaahSlot | None:
@@ -102,15 +113,26 @@ def _get_slot_with_relations(session: Session, slot_id: int) -> JamaahSlot | Non
 def _slot_card_context(slot: JamaahSlot, guest_id: str) -> dict[str, Any]:
     rsvps = sorted(slot.rsvps, key=lambda r: (not r.is_imam, r.id or 0))
     attendee_count = len(rsvps)
-    is_joined = any(r.guest_id == guest_id for r in rsvps)
+    my_rsvp = next((r for r in rsvps if r.guest_id == guest_id), None)
+    is_joined = my_rsvp is not None
+    imam_names = [r.display_name for r in rsvps if r.is_imam]
+    running_late_names = [r.display_name for r in rsvps if r.running_late]
     return {
         "slot": slot,
         "spot": slot.spot,
         "rsvps": rsvps,
         "attendee_count": attendee_count,
         "is_joined": is_joined,
+        "my_rsvp": my_rsvp,
+        "has_imam": len(imam_names) > 0,
+        "imam_names": imam_names,
+        "running_late_names": running_late_names,
         "guest_id": guest_id,
     }
+
+
+def _all_spots(session: Session) -> list[Spot]:
+    return list(session.exec(select(Spot).order_by(Spot.id)).all())
 
 
 @app.get("/health")
@@ -119,11 +141,17 @@ def health() -> dict[str, str]:
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, session: Session = Depends(get_session)) -> Response:
+async def index(request: Request, session: Session = Depends(get_session)) -> Response:
     guest_id, display_name, needs_init = _read_guest_identity(request)
     slots = _today_slots(session)
+    spots = _all_spots(session)
     slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
-    unlocked_count = sum(1 for card in slot_cards if card["attendee_count"] >= 2)
+    prayer_schedule = await get_today_prayer_times()
+
+    next_item = next(
+        (item for item in prayer_schedule.items if item.is_next),
+        prayer_schedule.items[0],
+    )
 
     response = templates.TemplateResponse(
         request=request,
@@ -133,9 +161,103 @@ def index(request: Request, session: Session = Depends(get_session)) -> Response
             "display_name": display_name,
             "today_label": date.today().strftime("%A, %b %-d"),
             "slot_cards": slot_cards,
-            "unlocked_count": unlocked_count,
-            "total_slots": len(slot_cards),
+            "spots": spots,
+            "prayer_schedule": prayer_schedule,
+            "valid_prayers": VALID_PRAYERS,
+            "default_prayer": next_item.name,
+            "default_time": next_item.time_24h,
         },
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.get("/partials/slots", response_class=HTMLResponse)
+def partials_slots(request: Request, session: Session = Depends(get_session)) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    slots = _today_slots(session)
+    slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slot_list.html",
+        context={"slot_cards": slot_cards},
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.post("/slots", response_class=HTMLResponse)
+def create_slot(
+    request: Request,
+    prayer_name: str = Form(...),
+    scheduled_time: str = Form(...),
+    spot_id: int = Form(...),
+    walk_meetup_point: str = Form(""),
+    walk_meetup_time: str = Form(""),
+    iftar_notes: str = Form(""),
+    has_extra_mat: bool = Form(False),
+    volunteer_imam: bool = Form(False),
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+
+    clean_prayer = prayer_name.strip()
+    if clean_prayer not in VALID_PRAYERS:
+        raise HTTPException(status_code=400, detail="Invalid prayer name")
+
+    spot = session.get(Spot, spot_id)
+    if spot is None:
+        raise HTTPException(status_code=404, detail="Spot not found")
+
+    try:
+        hour_str, minute_str = scheduled_time.strip().split(":")[:2]
+        slot_time = time(int(hour_str), int(minute_str))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid time format") from exc
+
+    today = datetime.now(timezone.utc).date()
+    scheduled_dt = datetime.combine(today, slot_time, tzinfo=timezone.utc)
+
+    meetup_pt = walk_meetup_point.strip()[:80] or None
+    meetup_tm = walk_meetup_time.strip()[:40] or None
+    notes = iftar_notes.strip()[:120] or None
+
+    new_slot = JamaahSlot(
+        spot_id=spot_id,
+        prayer_name=clean_prayer,
+        scheduled_time=scheduled_dt,
+        walk_meetup_point=meetup_pt,
+        walk_meetup_time=meetup_tm,
+        has_extra_mat=bool(has_extra_mat),
+        iftar_notes=notes,
+        created_by_guest_id=guest_id,
+    )
+    session.add(new_slot)
+    session.flush()
+    assert new_slot.id is not None
+
+    session.add(
+        RSVP(
+            slot_id=new_slot.id,
+            guest_id=guest_id,
+            display_name=display_name,
+            is_imam=bool(volunteer_imam),
+            running_late=False,
+        )
+    )
+    session.commit()
+    session.expire_all()
+
+    created_slot = _get_slot_with_relations(session, new_slot.id)
+    assert created_slot is not None
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slot_card.html",
+        context=_slot_card_context(created_slot, guest_id),
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -187,6 +309,78 @@ def toggle_rsvp(
     return response
 
 
+@app.post("/slots/{slot_id}/toggle-imam", response_class=HTMLResponse)
+def toggle_imam(
+    slot_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    slot = _get_slot_with_relations(session, slot_id)
+    if slot is None:
+        raise HTTPException(status_code=404, detail="Jama'ah slot not found")
+
+    my_rsvp = session.exec(
+        select(RSVP)
+        .where(RSVP.slot_id == slot_id)
+        .where(RSVP.guest_id == guest_id)
+    ).first()
+
+    if my_rsvp is not None:
+        my_rsvp.is_imam = not my_rsvp.is_imam
+        session.add(my_rsvp)
+        session.commit()
+        session.expire_all()
+
+    updated_slot = _get_slot_with_relations(session, slot_id)
+    assert updated_slot is not None
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slot_card.html",
+        context=_slot_card_context(updated_slot, guest_id),
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.post("/slots/{slot_id}/toggle-late", response_class=HTMLResponse)
+def toggle_late(
+    slot_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    slot = _get_slot_with_relations(session, slot_id)
+    if slot is None:
+        raise HTTPException(status_code=404, detail="Jama'ah slot not found")
+
+    my_rsvp = session.exec(
+        select(RSVP)
+        .where(RSVP.slot_id == slot_id)
+        .where(RSVP.guest_id == guest_id)
+    ).first()
+
+    if my_rsvp is not None:
+        my_rsvp.running_late = not my_rsvp.running_late
+        session.add(my_rsvp)
+        session.commit()
+        session.expire_all()
+
+    updated_slot = _get_slot_with_relations(session, slot_id)
+    assert updated_slot is not None
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slot_card.html",
+        context=_slot_card_context(updated_slot, guest_id),
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
 @app.get("/guest/name-pill", response_class=HTMLResponse)
 def guest_name_pill(request: Request) -> Response:
     guest_id, display_name, needs_init = _read_guest_identity(request)
@@ -224,7 +418,6 @@ def update_guest_name(
     if not cleaned:
         cleaned = DEFAULT_DISPLAY_NAME
 
-    # Keep existing RSVPs in sync with the guest's updated display name
     existing_rsvps = session.exec(
         select(RSVP).where(RSVP.guest_id == guest_id)
     ).all()
