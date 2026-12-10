@@ -12,17 +12,19 @@ Mobile-first web app helping university students coordinate congregational praye
 
 ## Stack
 
-- Backend: Python 3.13, FastAPI, SQLModel, `httpx`, PostgreSQL (`psycopg2-binary`) with SQLite fallback
+- Backend: Python 3.13, FastAPI, SQLModel, `httpx`, `qrcode`, PostgreSQL (`psycopg2-binary`) with SQLite fallback
 - Frontend: Jinja2 templates, HTMX (CDN), Tailwind CSS (CDN) — no React, Node.js, or JS build step
 
 ## Where things live
 
-- `app/main.py` — FastAPI routes, cookie-based guest identity and city preferences, HTMX endpoints (`/prayer-bar`, `/prayer-bar/edit`, `/prayer-bar/city`, `/partials/slots-section`, `/partials/slots`, `/slots`, `/slots/{id}/toggle-rsvp`, `/slots/{id}/toggle-imam`, `/slots/{id}/toggle-late`, `/slots/{id}/toggle-spot-status`), `/health`, and `/demo/reset`
+- `app/main.py` — FastAPI routes, cookie-based guest identity (24-char max) and city preferences, HTMX endpoints (`/prayer-bar`, `/prayer-bar/edit`, `/prayer-bar/city`, `/partials/slots-section`, `/partials/slots`, `/spots/{spot_id}`, `/partials/spots/{spot_id}/slots`, `/spots/{spot_id}/toggle-status`, `/slots`, `/slots/{id}/toggle-rsvp`, `/slots/{id}/toggle-imam`, `/slots/{id}/toggle-late`, `/slots/{id}/toggle-spot-status`), `/health`, and `/demo/reset`
 - `app/services/aladhan.py` — Async `httpx` Aladhan API client with per-city daily cache, fallback timings, next Salah highlight, and Ramadan Iftar/Suhoor countdown
+- `app/services/share.py` — One-tap campus invite message builder, WhatsApp share link generator, and server-side inline SVG QR generator (`qrcode`)
 - `app/database.py` — Database URL resolution (`DATABASE_URL` -> PostgreSQL, fallback to SQLite) and engine/session setup
 - `app/models.py` — SQLModel tables (`Spot`, `JamaahSlot`, `RSVP`)
 - `app/seed.py` — Dynamic today-relative startup seeding and `reset_demo_data()`
-- `app/templates/` — `base.html`, `index.html`, and HTMX partials (`partials/prayer_bar.html`, `partials/prayer_bar_edit.html`, `partials/slots_section.html`, `partials/slot_list.html`, `partials/slot_card.html`, `partials/name_pill.html`, `partials/name_edit.html`)
+- `app/templates/` — `base.html`, `index.html`, `spot_detail.html`, and HTMX partials (`partials/prayer_bar.html`, `partials/prayer_bar_edit.html`, `partials/slots_section.html`, `partials/slot_list.html`, `partials/slot_card.html`, `partials/spot_header.html`, `partials/name_pill.html`, `partials/name_edit.html`)
+- `README.md` — Hackathon documentation (Who It's For & Why, Key Features, Judge Access, Live Link, Demo Video placeholder, Tech Stack & Local Setup)
 - `pyproject.toml` / `uv.lock` — Python dependencies managed by `uv`
 
 ## Gotchas
