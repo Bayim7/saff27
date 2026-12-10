@@ -58,12 +58,21 @@
   {% include "partials/slots_section.html" %}
 </main>
 
-<!-- Footer with live sync hint & subtle Judge Utility -->
-<footer class="mt-8 flex items-center justify-between border-t border-slate-200/80 pt-4 text-xs text-slate-400">
-  <span class="inline-flex items-center gap-1.5">
-    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-    Saff27 · Live sync
-  </span>
+<!-- Footer with live sync hint, About 27x, & subtle Judge Utility -->
+<footer class="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-4 text-xs text-slate-400">
+  <div class="flex items-center gap-2.5">
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+      Saff27 · Live sync
+    </span>
+    <button
+      type="button"
+      onclick="openAbout27xModal()"
+      class="rounded-lg px-1.5 py-0.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-900"
+    >
+      About 27×
+    </button>
+  </div>
   <form method="post" action="/demo/reset">
     <button
       type="submit"

@@ -15,6 +15,7 @@ from app.database import create_db_and_tables, engine, get_session
 from app.models import JamaahSlot, RSVP, Spot
 from app.seed import reset_demo_data, seed_today_if_empty
 from app.services.aladhan import default_campus_location, get_today_prayer_times
+from app.services.share import build_share_payload, generate_qr_svg
 
 GUEST_ID_COOKIE = "saff27_guest_id"
 DISPLAY_NAME_COOKIE = "saff27_display_name"
@@ -51,21 +52,31 @@ MAX_DISPLAY_NAME_LEN = 24
 
 
 def _read_guest_identity(request: Request) -> tuple[str, str, bool]:
-"""Return (guest_id, display_name, needs_cookie_init)."""
+    """Return (guest_id, display_name, needs_cookie_init)."""
     guest_id = request.cookies.get(GUEST_ID_COOKIE, "").strip()
     raw_name = request.cookies.get(DISPLAY_NAME_COOKIE, "").strip()
     decoded_name = unquote(raw_name) if raw_name else ""
-    display_name = " ".join(decoded_name.split())[:MAX_DISPLAY_NAME_LEN]:strip()    
+    display_name = " ".join(decoded_name.split())[:MAX_DISPLAY_NAME_LEN].strip()
 
     needs_init = False
     if not guest_id:
-    guest_id = str(uuid.uuid4())
-    needs_init = True
+        guest_id = str(uuid.uuid4())
+        needs_init = True
     if not display_name:
-    display_name = DEFAULT_DISPLAY_NAME
-    needs_init = True
+        display_name = DEFAULT_DISPLAY_NAME
+        needs_init = True
 
     return guest_id, display_name, needs_init
+
+
+def _request_origin(request: Request) -> str:
+    """Resolve the public origin URL behind Replit's proxy or locally."""
+    forwarded_host = request.headers.get("x-forwarded-host", "").split(",")[0].strip()
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    if forwarded_host:
+        proto = forwarded_proto or request.url.scheme or "https"
+        return f"{proto}://{forwarded_host}".rstrip("/")
+    return str(request.base_url).rstrip("/")
 
 
 def _read_location_cookies(request: Request) -> tuple[str, str]:
@@ -115,7 +126,11 @@ def _normalize_filter(raw_filter: str | None) -> str:
     return "ramadan" if (raw_filter or "").strip().lower() == "ramadan" else "all"
 
 
-def _today_slots(session: Session, active_filter: str = "all") -> list[JamaahSlot]:
+def _today_slots(
+    session: Session,
+    active_filter: str = "all",
+    spot_id: int | None = None,
+) -> list[JamaahSlot]:
     seed_today_if_empty(session)
     today = datetime.now(timezone.utc).date()
     start = datetime.combine(today, time.min, tzinfo=timezone.utc)
@@ -127,6 +142,8 @@ def _today_slots(session: Session, active_filter: str = "all") -> list[JamaahSlo
         .where(JamaahSlot.scheduled_time < end)
         .order_by(JamaahSlot.scheduled_time)
     )
+    if spot_id is not None:
+        statement = statement.where(JamaahSlot.spot_id == spot_id)
     slots = list(session.exec(statement).all())
     if active_filter == "ramadan":
         slots = [s for s in slots if s.prayer_name in RAMADAN_NIGHT_PRAYERS]
@@ -151,13 +168,18 @@ def _get_slot_with_relations(session: Session, slot_id: int) -> JamaahSlot | Non
     return session.exec(statement).first()
 
 
-def _slot_card_context(slot: JamaahSlot, guest_id: str) -> dict[str, Any]:
+def _slot_card_context(
+    slot: JamaahSlot,
+    guest_id: str,
+    base_url: str = "",
+) -> dict[str, Any]:
     rsvps = sorted(slot.rsvps, key=lambda r: (not r.is_imam, r.id or 0))
     attendee_count = len(rsvps)
     my_rsvp = next((r for r in rsvps if r.guest_id == guest_id), None)
     is_joined = my_rsvp is not None
     imam_names = [r.display_name for r in rsvps if r.is_imam]
     running_late_names = [r.display_name for r in rsvps if r.running_late]
+    share = build_share_payload(slot, rsvps, base_url=base_url)
     return {
         "slot": slot,
         "spot": slot.spot,
@@ -168,12 +190,19 @@ def _slot_card_context(slot: JamaahSlot, guest_id: str) -> dict[str, Any]:
         "has_imam": len(imam_names) > 0,
         "imam_names": imam_names,
         "running_late_names": running_late_names,
+        "share_message": share["message"],
+        "whatsapp_url": share["whatsapp_url"],
         "guest_id": guest_id,
     }
 
 
 def _all_spots(session: Session) -> list[Spot]:
     return list(session.exec(select(Spot).order_by(Spot.id)).all())
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(status_code=204)
 
 
 @app.get("/health")
@@ -193,7 +222,8 @@ async def index(
 
     slots = _today_slots(session, active_filter=active_filter)
     spots = _all_spots(session)
-    slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
+    base_url = _request_origin(request)
+    slot_cards = [_slot_card_context(slot, guest_id, base_url=base_url) for slot in slots]
     prayer_schedule = await get_today_prayer_times(city=city, country=country)
 
     next_item = next(
@@ -272,7 +302,8 @@ def partials_slots_section(
     guest_id, display_name, needs_init = _read_guest_identity(request)
     active_filter = _normalize_filter(filter)
     slots = _today_slots(session, active_filter=active_filter)
-    slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
+    base_url = _request_origin(request)
+    slot_cards = [_slot_card_context(slot, guest_id, base_url=base_url) for slot in slots]
 
     response = templates.TemplateResponse(
         request=request,
@@ -293,12 +324,102 @@ def partials_slots(
     guest_id, display_name, needs_init = _read_guest_identity(request)
     active_filter = _normalize_filter(filter)
     slots = _today_slots(session, active_filter=active_filter)
-    slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
+    base_url = _request_origin(request)
+    slot_cards = [_slot_card_context(slot, guest_id, base_url=base_url) for slot in slots]
 
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_list.html",
         context={"slot_cards": slot_cards, "active_filter": active_filter},
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.get("/spots/{spot_id}", response_class=HTMLResponse)
+def spot_detail(
+    spot_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    seed_today_if_empty(session)
+    spot = session.get(Spot, spot_id)
+    if spot is None:
+        raise HTTPException(status_code=404, detail="Spot not found")
+
+    base_url = _request_origin(request)
+    spot_url = f"{base_url}/spots/{spot_id}"
+    qr_svg = generate_qr_svg(spot_url)
+
+    slots = _today_slots(session, active_filter="all", spot_id=spot_id)
+    slot_cards = [_slot_card_context(slot, guest_id, base_url=base_url) for slot in slots]
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="spot_detail.html",
+        context={
+            "guest_id": guest_id,
+            "display_name": display_name,
+            "today_label": date.today().strftime("%A, %b %-d"),
+            "spot": spot,
+            "spot_url": spot_url,
+            "qr_svg": qr_svg,
+            "slot_cards": slot_cards,
+            "active_filter": "all",
+        },
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.get("/partials/spots/{spot_id}/slots", response_class=HTMLResponse)
+def partials_spot_slots(
+    spot_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    spot = session.get(Spot, spot_id)
+    if spot is None:
+        raise HTTPException(status_code=404, detail="Spot not found")
+
+    base_url = _request_origin(request)
+    slots = _today_slots(session, active_filter="all", spot_id=spot_id)
+    slot_cards = [_slot_card_context(slot, guest_id, base_url=base_url) for slot in slots]
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slot_list.html",
+        context={"slot_cards": slot_cards, "active_filter": "all"},
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.post("/spots/{spot_id}/toggle-status", response_class=HTMLResponse)
+def toggle_spot_header_status(
+    spot_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    spot = session.get(Spot, spot_id)
+    if spot is None:
+        raise HTTPException(status_code=404, detail="Spot not found")
+
+    spot.status = "busy" if spot.status == "clear" else "clear"
+    session.add(spot)
+    session.commit()
+    session.refresh(spot)
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/spot_header.html",
+        context={"spot": spot},
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -394,7 +515,7 @@ def create_slot(
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_card.html",
-        context=_slot_card_context(created_slot, guest_id),
+        context=_slot_card_context(created_slot, guest_id, base_url=_request_origin(request)),
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -439,7 +560,7 @@ def toggle_rsvp(
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_card.html",
-        context=_slot_card_context(updated_slot, guest_id),
+        context=_slot_card_context(updated_slot, guest_id, base_url=_request_origin(request)),
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -475,7 +596,7 @@ def toggle_imam(
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_card.html",
-        context=_slot_card_context(updated_slot, guest_id),
+        context=_slot_card_context(updated_slot, guest_id, base_url=_request_origin(request)),
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -511,7 +632,7 @@ def toggle_late(
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_card.html",
-        context=_slot_card_context(updated_slot, guest_id),
+        context=_slot_card_context(updated_slot, guest_id, base_url=_request_origin(request)),
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -542,7 +663,7 @@ def toggle_spot_status(
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_card.html",
-        context=_slot_card_context(updated_slot, guest_id),
+        context=_slot_card_context(updated_slot, guest_id, base_url=_request_origin(request)),
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -586,12 +707,12 @@ def update_guest_name(
 
     existing_rsvps = session.exec(
         select(RSVP).where(RSVP.guest_id == guest_id)
-            ).all()
+    ).all()
     for rsvp in existing_rsvps:
         rsvp.display_name = cleaned
         session.add(rsvp)
     if existing_rsvps:
-    session.commit()
+        session.commit()
 
     response = templates.TemplateResponse(
         request=request,

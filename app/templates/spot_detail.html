@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Top Navigation Bar -->
+<header class="flex items-center justify-between gap-2 pb-4">
+  <a
+    href="/"
+    class="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-900"
+  >
+    <span aria-hidden="true">←</span>
+    <span>Back to Campus</span>
+  </a>
+
+  <!-- Zero-login Guest Identity Pill -->
+  <div id="guest-name-container" class="flex shrink-0 items-center">
+    {% include "partials/name_pill.html" %}
+  </div>
+</header>
+
+<!-- Spot Details Card (with Show QR + Interfaith etiquette or Makeshift Clear/Busy toggle) -->
+{% include "partials/spot_header.html" %}
+
+<!-- Today's Jama'ah Slots at This Spot (5-second HTMX polling) -->
+<main class="flex-1">
+  <div class="mb-2.5 flex items-center justify-between px-0.5">
+    <h2 class="font-display text-sm font-bold text-slate-800">
+      Today's Jama'ah Here
+    </h2>
+    <span class="text-[11px] font-medium text-slate-400">
+      {{ today_label }}
+    </span>
+  </div>
+
+  <div
+    id="slot-list"
+    hx-get="/partials/spots/{{ spot.id }}/slots"
+    hx-trigger="every 5s"
+    hx-swap="innerHTML"
+    class="space-y-3.5"
+  >
+    {% include "partials/slot_list.html" %}
+  </div>
+</main>
+
+<!-- Footer -->
+<footer class="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-4 text-xs text-slate-400">
+  <div class="flex items-center gap-2.5">
+    <span class="inline-flex items-center gap-1.5">
+      <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+      Saff27 · Live sync
+    </span>
+    <button
+      type="button"
+      onclick="openAbout27xModal()"
+      class="rounded-lg px-1.5 py-0.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-900"
+    >
+      About 27×
+    </button>
+  </div>
+  <a
+    href="/"
+    class="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800"
+  >
+    All Campus Spots
+  </a>
+</footer>
+
+<!-- Phone-to-Phone QR Modal -->
+<div
+  id="spot-qr-modal"
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[1px]"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="spot-qr-title"
+  onclick="if (event.target === this) closeSpotQrModal()"
+>
+  <div class="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-xl">
+    <div class="flex items-start justify-between gap-2 text-left">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+          Phone-to-Phone QR
+        </p>
+        <h2 id="spot-qr-title" class="font-display text-base font-bold text-slate-900">
+          {{ spot.name }}
+        </h2>
+      </div>
+      <button
+        type="button"
+        onclick="closeSpotQrModal()"
+        aria-label="Close QR modal"
+        class="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+      >
+        <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l8 8M14 6l-8 8" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="my-4 flex items-center justify-center rounded-2xl border-2 border-slate-900 bg-white p-4">
+      {{ qr_svg | safe }}
+    </div>
+
+    <p class="text-xs leading-relaxed text-slate-600">
+      Scan straight off a friend's screen or screenshot for your campus WhatsApp group — no wall poster needed in a shared interfaith room.
+    </p>
+
+    <p class="mt-2 truncate rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-slate-500">
+      {{ spot_url }}
+    </p>
+
+    <div class="mt-4 grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        data-copy-text="{{ spot_url }}"
+        onclick="copyShareText(this)"
+        class="rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+      >
+        Copy Spot Link
+      </button>
+      <button
+        type="button"
+        onclick="closeSpotQrModal()"
+        class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+      >
+        Done
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function openSpotQrModal() {
+    const modal = document.getElementById("spot-qr-modal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+  function closeSpotQrModal() {
+    const modal = document.getElementById("spot-qr-modal");
+    if (!modal) return;
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeSpotQrModal();
+  });
+</script>
+{% endblock %}
