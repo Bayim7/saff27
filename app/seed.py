@@ -53,18 +53,18 @@ def seed_today_if_empty(session: Session) -> bool:
 
     interfaith_room = _get_or_create_spot(
         session,
-        name="Dorm Interfaith Prayer Room",
+        name="KHG Prayer Room",
         spot_type="interfaith_room",
-        location_notes="North Dorms, Ground Floor · Room G04",
+        location_notes="KHG Dorm Mengerstrasse",
         has_wudu=True,
         has_partition=True,
         status="clear",
     )
     library_corner = _get_or_create_spot(
         session,
-        name="Library Ground Floor — Quiet Corner",
+        name="Learning Centre Ground Floor — Quiet Corner",
         spot_type="makeshift",
-        location_notes="East Wing behind the quiet study carrels",
+        location_notes="Ground floor behind the shelves on the right",
         has_wudu=False,
         has_partition=False,
         status="clear",
