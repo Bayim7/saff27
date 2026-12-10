@@ -15,7 +15,12 @@
   {% endwith %}
 {% else %}
   <div class="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-    <p class="text-sm font-medium text-slate-700">No Jama'ah slots scheduled for today yet.</p>
-    <p class="mt-1 text-xs text-slate-500">Tap "+ Start a Saff" above or Reset Demo Data below.</p>
+    {% if active_filter == 'ramadan' %}
+      <p class="text-sm font-medium text-slate-700">No Maghrib or Taraweeh Saff yet tonight.</p>
+      <p class="mt-1 text-xs text-slate-500">Tap "+ Start a Saff" to organise a dorm walk-over, Iftar dates, or 8-rak'ah Taraweeh.</p>
+    {% else %}
+      <p class="text-sm font-medium text-slate-700">No Jama'ah slots scheduled for today yet.</p>
+      <p class="mt-1 text-xs text-slate-500">Tap "+ Start a Saff" above to open the first row towards 27×.</p>
+    {% endif %}
   </div>
 {% endfor %}
