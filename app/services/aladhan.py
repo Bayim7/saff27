@@ -171,7 +171,7 @@ async def get_today_prayer_times(
 
     date_param = today.strftime("%d-%m-%Y")
     url = f"https://api.aladhan.com/v1/timingsByCity/{date_param}"
-    params = {"city": resolved_city, "country": resolved_country, "method": 3}
+    params = {"city": resolved_city, "country": resolved_country, "method": 4}
 
     try:
         async with httpx.AsyncClient(timeout=4.0) as client:
