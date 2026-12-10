@@ -88,7 +88,7 @@ def seed_today_if_empty(session: Session) -> bool:
     asr = JamaahSlot(
         spot_id=library_corner.id,
         prayer_name="Asr",
-        scheduled_time=datetime.combine(today, time(16, 30), tzinfo=timezone.utc),
+        scheduled_time=datetime.combine(today, time(14, 30), tzinfo=timezone.utc),
         walk_meetup_point=None,
         walk_meetup_time=None,
         has_extra_mat=True,
@@ -99,7 +99,7 @@ def seed_today_if_empty(session: Session) -> bool:
     maghrib = JamaahSlot(
         spot_id=interfaith_room.id,
         prayer_name="Maghrib",
-        scheduled_time=datetime.combine(today, time(18, 45), tzinfo=timezone.utc),
+        scheduled_time=datetime.combine(today, time(16, 15), tzinfo=timezone.utc),
         walk_meetup_point=None,
         walk_meetup_time=None,
         has_extra_mat=False,
