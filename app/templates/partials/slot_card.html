@@ -53,7 +53,7 @@
     {% endif %}
   </div>
 
-  <!-- Spot details & amenities + Imam Confirmed badge -->
+  <!-- Spot details, amenities, Imam Confirmed badge, and Makeshift Spot Status toggle -->
   {% if spot %}
   <div class="mt-2.5 space-y-2">
     {% if spot.location_notes %}
@@ -77,38 +77,52 @@
       {% endif %}
 
       {% if spot.spot_type == "interfaith_room" %}
-      <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-        Interfaith Room
-      </span>
+        <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+          Interfaith Room
+        </span>
+        {% if spot.has_wudu %}
+        <span class="inline-flex items-center rounded-md bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+          Wudu Nearby
+        </span>
+        {% endif %}
+        {% if spot.has_partition %}
+        <span class="inline-flex items-center rounded-md bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+          Partition Available
+        </span>
+        {% endif %}
       {% else %}
-      <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-        Makeshift Spot
-      </span>
-      {% endif %}
-
-      <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-        <span class="h-1.5 w-1.5 rounded-full {% if spot.status == 'clear' %}bg-emerald-500{% else %}bg-amber-500{% endif %}"></span>
-        {{ "Clear" if spot.status == "clear" else "Busy" }}
-      </span>
-
-      {% if spot.has_wudu %}
-      <span class="inline-flex items-center rounded-md bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-        Wudu
-      </span>
-      {% endif %}
-
-      {% if spot.has_partition %}
-      <span class="inline-flex items-center rounded-md bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-        Partition
-      </span>
-      {% endif %}
-
-      {% if slot.has_extra_mat %}
-      <span class="inline-flex items-center rounded-md bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-        Extra mat available
-      </span>
+        <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+          Makeshift Spot
+        </span>
+        <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+          Bring Travel Mat
+        </span>
+        {% if slot.has_extra_mat %}
+        <span class="inline-flex items-center rounded-md bg-emerald-50/80 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200/70">
+          Extra Mat Available
+        </span>
+        {% endif %}
+        <!-- One-tap HTMX Spot Status: Clear / Busy toggle -->
+        <button
+          type="button"
+          hx-post="/slots/{{ slot.id }}/toggle-spot-status"
+          hx-target="#slot-card-{{ slot.id }}"
+          hx-swap="outerHTML"
+          hx-disabled-elt="this"
+          title="Tap to update whether this makeshift spot is clear or busy"
+          class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-500/20 {% if spot.status == 'clear' %}bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200/80 hover:bg-emerald-100/70{% else %}bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200/80 hover:bg-amber-100/70{% endif %}"
+        >
+          <span class="h-1.5 w-1.5 rounded-full {% if spot.status == 'clear' %}bg-emerald-500{% else %}bg-amber-500{% endif %}"></span>
+          <span>Spot Status: {{ "Clear" if spot.status == "clear" else "Busy" }}</span>
+        </button>
       {% endif %}
     </div>
+
+    {% if spot.spot_type == "interfaith_room" %}
+    <p class="text-[11px] italic text-slate-400">
+      Shared interfaith space — leave tidy
+    </p>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -126,7 +140,7 @@
   </div>
   {% endif %}
 
-  <!-- Walk Meetup / Iftar Callouts -->
+  <!-- Walk Meetup / Iftar / Taraweeh Callouts -->
   {% if slot.walk_meetup_point or slot.iftar_notes %}
   <div class="mt-3 space-y-1.5">
     {% if slot.walk_meetup_point %}
@@ -135,7 +149,7 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm-2 5.5l2-1 2.5 2L14 14m-4-6.5l-1.5 4.5-2 3m4-2.5l1.5 2.5" />
       </svg>
       <div>
-        <span class="font-semibold text-slate-800">Walk together:</span>
+        <span class="font-semibold text-slate-800">Walking group:</span>
         {{ slot.walk_meetup_point }}{% if slot.walk_meetup_time %}, {{ slot.walk_meetup_time }}{% endif %}
       </div>
     </div>
@@ -147,7 +161,10 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M14.5 12.8A6.5 6.5 0 017.2 5.5a6.5 6.5 0 107.3 7.3z" />
       </svg>
       <div>
-        <span class="font-semibold">Iftar note:</span> {{ slot.iftar_notes }}
+        <span class="font-semibold">
+          {% if slot.prayer_name == "Maghrib" %}Iftar note:{% elif slot.prayer_name == "Taraweeh" %}Taraweeh note:{% else %}Group note:{% endif %}
+        </span>
+        {{ slot.iftar_notes }}
       </div>
     </div>
     {% endif %}

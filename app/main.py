@@ -5,7 +5,7 @@ from typing import Any
 from urllib.parse import quote, unquote
 import uuid
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import selectinload
@@ -14,13 +14,16 @@ from sqlmodel import Session, select
 from app.database import create_db_and_tables, engine, get_session
 from app.models import JamaahSlot, RSVP, Spot
 from app.seed import reset_demo_data, seed_today_if_empty
-from app.services.aladhan import get_today_prayer_times
+from app.services.aladhan import default_campus_location, get_today_prayer_times
 
 GUEST_ID_COOKIE = "saff27_guest_id"
 DISPLAY_NAME_COOKIE = "saff27_display_name"
+CITY_COOKIE = "saff27_city"
+COUNTRY_COOKIE = "saff27_country"
 DEFAULT_DISPLAY_NAME = "Guest Student"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # 1 year
 VALID_PRAYERS = ("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Taraweeh")
+RAMADAN_NIGHT_PRAYERS = {"Maghrib", "Taraweeh"}
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -60,6 +63,15 @@ def _read_guest_identity(request: Request) -> tuple[str, str, bool]:
     return guest_id, display_name, needs_init
 
 
+def _read_location_cookies(request: Request) -> tuple[str, str]:
+    default_city, default_country = default_campus_location()
+    raw_city = request.cookies.get(CITY_COOKIE, "").strip()
+    raw_country = request.cookies.get(COUNTRY_COOKIE, "").strip()
+    city = unquote(raw_city).strip() if raw_city else default_city
+    country = unquote(raw_country).strip() if raw_country else default_country
+    return city or default_city, country or default_country
+
+
 def _set_guest_cookies(response: Response, guest_id: str, display_name: str) -> None:
     response.set_cookie(
         key=GUEST_ID_COOKIE,
@@ -77,7 +89,28 @@ def _set_guest_cookies(response: Response, guest_id: str, display_name: str) -> 
     )
 
 
-def _today_slots(session: Session) -> list[JamaahSlot]:
+def _set_location_cookies(response: Response, city: str, country: str) -> None:
+    response.set_cookie(
+        key=CITY_COOKIE,
+        value=quote(city, safe=""),
+        max_age=COOKIE_MAX_AGE,
+        httponly=False,
+        samesite="lax",
+    )
+    response.set_cookie(
+        key=COUNTRY_COOKIE,
+        value=quote(country, safe=""),
+        max_age=COOKIE_MAX_AGE,
+        httponly=False,
+        samesite="lax",
+    )
+
+
+def _normalize_filter(raw_filter: str | None) -> str:
+    return "ramadan" if (raw_filter or "").strip().lower() == "ramadan" else "all"
+
+
+def _today_slots(session: Session, active_filter: str = "all") -> list[JamaahSlot]:
     seed_today_if_empty(session)
     today = datetime.now(timezone.utc).date()
     start = datetime.combine(today, time.min, tzinfo=timezone.utc)
@@ -90,6 +123,9 @@ def _today_slots(session: Session) -> list[JamaahSlot]:
         .order_by(JamaahSlot.scheduled_time)
     )
     slots = list(session.exec(statement).all())
+    if active_filter == "ramadan":
+        slots = [s for s in slots if s.prayer_name in RAMADAN_NIGHT_PRAYERS]
+
     # Keep newly created user slots at the top (newest first) so 5s polling
     # matches afterbegin prepends, while seeded slots stay in prayer-time order.
     user_slots = sorted(
@@ -141,12 +177,19 @@ def health() -> dict[str, str]:
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index(request: Request, session: Session = Depends(get_session)) -> Response:
+async def index(
+    request: Request,
+    filter: str = Query(default="all"),
+    session: Session = Depends(get_session),
+) -> Response:
     guest_id, display_name, needs_init = _read_guest_identity(request)
-    slots = _today_slots(session)
+    city, country = _read_location_cookies(request)
+    active_filter = _normalize_filter(filter)
+
+    slots = _today_slots(session, active_filter=active_filter)
     spots = _all_spots(session)
     slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
-    prayer_schedule = await get_today_prayer_times()
+    prayer_schedule = await get_today_prayer_times(city=city, country=country)
 
     next_item = next(
         (item for item in prayer_schedule.items if item.is_next),
@@ -161,6 +204,7 @@ async def index(request: Request, session: Session = Depends(get_session)) -> Re
             "display_name": display_name,
             "today_label": date.today().strftime("%A, %b %-d"),
             "slot_cards": slot_cards,
+            "active_filter": active_filter,
             "spots": spots,
             "prayer_schedule": prayer_schedule,
             "valid_prayers": VALID_PRAYERS,
@@ -173,16 +217,83 @@ async def index(request: Request, session: Session = Depends(get_session)) -> Re
     return response
 
 
-@app.get("/partials/slots", response_class=HTMLResponse)
-def partials_slots(request: Request, session: Session = Depends(get_session)) -> Response:
+@app.get("/prayer-bar", response_class=HTMLResponse)
+async def prayer_bar(request: Request) -> Response:
+    city, country = _read_location_cookies(request)
+    prayer_schedule = await get_today_prayer_times(city=city, country=country)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/prayer_bar.html",
+        context={"prayer_schedule": prayer_schedule},
+    )
+
+
+@app.get("/prayer-bar/edit", response_class=HTMLResponse)
+async def prayer_bar_edit(request: Request) -> Response:
+    city, country = _read_location_cookies(request)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/prayer_bar_edit.html",
+        context={"city": city, "country": country},
+    )
+
+
+@app.post("/prayer-bar/city", response_class=HTMLResponse)
+async def prayer_bar_update_city(
+    request: Request,
+    city: str = Form(...),
+    country: str = Form(""),
+) -> Response:
+    default_city, default_country = default_campus_location()
+    clean_city = " ".join(city.strip().split())[:48] or default_city
+    clean_country = " ".join(country.strip().split())[:48] or default_country
+
+    prayer_schedule = await get_today_prayer_times(city=clean_city, country=clean_country)
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/prayer_bar.html",
+        context={"prayer_schedule": prayer_schedule},
+    )
+    _set_location_cookies(response, clean_city, clean_country)
+    return response
+
+
+@app.get("/partials/slots-section", response_class=HTMLResponse)
+def partials_slots_section(
+    request: Request,
+    filter: str = Query(default="all"),
+    session: Session = Depends(get_session),
+) -> Response:
     guest_id, display_name, needs_init = _read_guest_identity(request)
-    slots = _today_slots(session)
+    active_filter = _normalize_filter(filter)
+    slots = _today_slots(session, active_filter=active_filter)
+    slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slots_section.html",
+        context={"slot_cards": slot_cards, "active_filter": active_filter},
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.get("/partials/slots", response_class=HTMLResponse)
+def partials_slots(
+    request: Request,
+    filter: str = Query(default="all"),
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    active_filter = _normalize_filter(filter)
+    slots = _today_slots(session, active_filter=active_filter)
     slot_cards = [_slot_card_context(slot, guest_id) for slot in slots]
 
     response = templates.TemplateResponse(
         request=request,
         name="partials/slot_list.html",
-        context={"slot_cards": slot_cards},
+        context={"slot_cards": slot_cards, "active_filter": active_filter},
     )
     if needs_init:
         _set_guest_cookies(response, guest_id, display_name)
@@ -197,7 +308,9 @@ def create_slot(
     spot_id: int = Form(...),
     walk_meetup_point: str = Form(""),
     walk_meetup_time: str = Form(""),
+    bringing_iftar: bool = Form(False),
     iftar_notes: str = Form(""),
+    taraweeh_notes: str = Form(""),
     has_extra_mat: bool = Form(False),
     volunteer_imam: bool = Form(False),
     session: Session = Depends(get_session),
@@ -221,9 +334,28 @@ def create_slot(
     today = datetime.now(timezone.utc).date()
     scheduled_dt = datetime.combine(today, slot_time, tzinfo=timezone.utc)
 
-    meetup_pt = walk_meetup_point.strip()[:80] or None
-    meetup_tm = walk_meetup_time.strip()[:40] or None
-    notes = iftar_notes.strip()[:120] or None
+    # Interfaith rooms support walk-over meetup; makeshift spots support extra prayer mat
+    if spot.spot_type == "interfaith_room":
+        meetup_pt = walk_meetup_point.strip()[:80] or None
+        meetup_tm = walk_meetup_time.strip()[:40] or None
+        extra_mat = False
+    else:
+        meetup_pt = None
+        meetup_tm = None
+        extra_mat = bool(has_extra_mat)
+
+    # Ramadan-aware notes for Maghrib (Iftar) and Taraweeh
+    notes: str | None = None
+    if clean_prayer == "Maghrib":
+        cleaned_iftar = iftar_notes.strip()[:120]
+        if cleaned_iftar:
+            notes = cleaned_iftar
+        elif bringing_iftar:
+            notes = "Bringing dates & water to share for Iftar"
+    elif clean_prayer == "Taraweeh":
+        notes = taraweeh_notes.strip()[:120] or None
+    else:
+        notes = iftar_notes.strip()[:120] or None
 
     new_slot = JamaahSlot(
         spot_id=spot_id,
@@ -231,7 +363,7 @@ def create_slot(
         scheduled_time=scheduled_dt,
         walk_meetup_point=meetup_pt,
         walk_meetup_time=meetup_tm,
-        has_extra_mat=bool(has_extra_mat),
+        has_extra_mat=extra_mat,
         iftar_notes=notes,
         created_by_guest_id=guest_id,
     )
@@ -365,6 +497,37 @@ def toggle_late(
     if my_rsvp is not None:
         my_rsvp.running_late = not my_rsvp.running_late
         session.add(my_rsvp)
+        session.commit()
+        session.expire_all()
+
+    updated_slot = _get_slot_with_relations(session, slot_id)
+    assert updated_slot is not None
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="partials/slot_card.html",
+        context=_slot_card_context(updated_slot, guest_id),
+    )
+    if needs_init:
+        _set_guest_cookies(response, guest_id, display_name)
+    return response
+
+
+@app.post("/slots/{slot_id}/toggle-spot-status", response_class=HTMLResponse)
+def toggle_spot_status(
+    slot_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    guest_id, display_name, needs_init = _read_guest_identity(request)
+    slot = _get_slot_with_relations(session, slot_id)
+    if slot is None:
+        raise HTTPException(status_code=404, detail="Jama'ah slot not found")
+
+    spot = session.get(Spot, slot.spot_id)
+    if spot is not None:
+        spot.status = "busy" if spot.status == "clear" else "clear"
+        session.add(spot)
         session.commit()
         session.expire_all()
 

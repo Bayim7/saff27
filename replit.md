@@ -17,12 +17,12 @@ Mobile-first web app helping university students coordinate congregational praye
 
 ## Where things live
 
-- `app/main.py` — FastAPI routes, cookie-based guest identity, HTMX endpoints (`/partials/slots`, `/slots`, `/slots/{id}/toggle-rsvp`, `/slots/{id}/toggle-imam`, `/slots/{id}/toggle-late`), `/health`, and `/demo/reset`
-- `app/services/aladhan.py` — Async `httpx` Aladhan API client with in-memory daily cache and fallback timings
+- `app/main.py` — FastAPI routes, cookie-based guest identity and city preferences, HTMX endpoints (`/prayer-bar`, `/prayer-bar/edit`, `/prayer-bar/city`, `/partials/slots-section`, `/partials/slots`, `/slots`, `/slots/{id}/toggle-rsvp`, `/slots/{id}/toggle-imam`, `/slots/{id}/toggle-late`, `/slots/{id}/toggle-spot-status`), `/health`, and `/demo/reset`
+- `app/services/aladhan.py` — Async `httpx` Aladhan API client with per-city daily cache, fallback timings, next Salah highlight, and Ramadan Iftar/Suhoor countdown
 - `app/database.py` — Database URL resolution (`DATABASE_URL` -> PostgreSQL, fallback to SQLite) and engine/session setup
 - `app/models.py` — SQLModel tables (`Spot`, `JamaahSlot`, `RSVP`)
 - `app/seed.py` — Dynamic today-relative startup seeding and `reset_demo_data()`
-- `app/templates/` — `base.html`, `index.html`, and HTMX partials (`partials/slot_list.html`, `partials/slot_card.html`, `partials/name_pill.html`, `partials/name_edit.html`)
+- `app/templates/` — `base.html`, `index.html`, and HTMX partials (`partials/prayer_bar.html`, `partials/prayer_bar_edit.html`, `partials/slots_section.html`, `partials/slot_list.html`, `partials/slot_card.html`, `partials/name_pill.html`, `partials/name_edit.html`)
 - `pyproject.toml` / `uv.lock` — Python dependencies managed by `uv`
 
 ## Gotchas
