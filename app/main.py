@@ -47,19 +47,24 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Saff27", lifespan=lifespan)
 
 
+MAX_DISPLAY_NAME_LEN = 24
+
+
 def _read_guest_identity(request: Request) -> tuple[str, str, bool]:
-    """Return (guest_id, display_name, needs_cookie_init)."""
+"""Return (guest_id, display_name, needs_cookie_init)."""
     guest_id = request.cookies.get(GUEST_ID_COOKIE, "").strip()
     raw_name = request.cookies.get(DISPLAY_NAME_COOKIE, "").strip()
-    display_name = unquote(raw_name).strip() if raw_name else ""
+    decoded_name = unquote(raw_name) if raw_name else ""
+    display_name = " ".join(decoded_name.split())[:MAX_DISPLAY_NAME_LEN]:strip()    
 
     needs_init = False
     if not guest_id:
-        guest_id = str(uuid.uuid4())
-        needs_init = True
+    guest_id = str(uuid.uuid4())
+    needs_init = True
     if not display_name:
-        display_name = DEFAULT_DISPLAY_NAME
-        needs_init = True
+    display_name = DEFAULT_DISPLAY_NAME
+    needs_init = True
+
     return guest_id, display_name, needs_init
 
 
@@ -575,20 +580,18 @@ def update_guest_name(
     request: Request,
     display_name: str = Form(...),
     session: Session = Depends(get_session),
-) -> Response:
+        ) -> Response:
     guest_id, _old_name, _needs_init = _read_guest_identity(request)
-    cleaned = " ".join(display_name.strip().split())[:32]
-    if not cleaned:
-        cleaned = DEFAULT_DISPLAY_NAME
+    cleaned = " ".join(display_name.split())[:MAX_DISPLAY_NAME_LEN].strip() or DEFAULT_DISPLAY_NAME
 
     existing_rsvps = session.exec(
         select(RSVP).where(RSVP.guest_id == guest_id)
-    ).all()
+            ).all()
     for rsvp in existing_rsvps:
         rsvp.display_name = cleaned
         session.add(rsvp)
     if existing_rsvps:
-        session.commit()
+    session.commit()
 
     response = templates.TemplateResponse(
         request=request,
