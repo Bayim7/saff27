@@ -31,7 +31,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
 def _format_time(dt: datetime) -> str:
-    return dt.strftime("%-I:%M %p")
+    return dt.strftime("%H:%M")
 
 
 templates.env.filters["prayer_time"] = _format_time

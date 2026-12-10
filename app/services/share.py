@@ -8,7 +8,7 @@ from app.models import JamaahSlot, RSVP
 
 
 def format_slot_time(slot: JamaahSlot) -> str:
-    return slot.scheduled_time.strftime("%-I:%M %p")
+    return slot.scheduled_time.strftime("%H:%M")
 
 
 def build_share_payload(
