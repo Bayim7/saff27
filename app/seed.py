@@ -82,7 +82,7 @@ def seed_today_if_empty(session: Session) -> bool:
         walk_meetup_time="5 mins before",
         has_extra_mat=False,
         iftar_notes=None,
-        created_by_guest_id="seed-bilal",
+        created_by_guest_id="seed-ibnbattuta",
     )
     # 2. Asr — makeshift spot with extra mat, 2 attendees (27x unlocked)
     asr = JamaahSlot(
@@ -93,7 +93,7 @@ def seed_today_if_empty(session: Session) -> bool:
         walk_meetup_time=None,
         has_extra_mat=True,
         iftar_notes=None,
-        created_by_guest_id="seed-yusuf",
+        created_by_guest_id="seed-salahuddin",
     )
     # 3. Maghrib — interfaith room with iftar notes, 3 attendees (27x unlocked)
     maghrib = JamaahSlot(
@@ -104,7 +104,7 @@ def seed_today_if_empty(session: Session) -> bool:
         walk_meetup_time=None,
         has_extra_mat=False,
         iftar_notes="Bringing dates & water to share",
-        created_by_guest_id="seed-zaid",
+        created_by_guest_id="seed-ibnsina",
     )
 
     session.add_all([dhuhr, asr, maghrib])
@@ -118,45 +118,45 @@ def seed_today_if_empty(session: Session) -> bool:
         # Dhuhr (1 attendee -> "Needs 1 more for 27×")
         RSVP(
             slot_id=dhuhr.id,
-            guest_id="seed-bilal",
-            display_name="Bilal A.",
+            guest_id="seed-ibnbattuta",
+            display_name="Ibn Battuta",
             is_imam=True,
             running_late=False,
         ),
         # Asr (2 attendees -> "27× Unlocked · 2 going")
         RSVP(
             slot_id=asr.id,
-            guest_id="seed-yusuf",
-            display_name="Yusuf K.",
+            guest_id="seed-salahuddin",
+            display_name="Salahuddin A.",
             is_imam=True,
             running_late=False,
         ),
         RSVP(
             slot_id=asr.id,
-            guest_id="seed-omar",
-            display_name="Omar H.",
+            guest_id="seed-ibnsina",
+            display_name="Ibn Sina",
             is_imam=False,
             running_late=False,
         ),
         # Maghrib (3 attendees -> "27× Unlocked · 3 going")
         RSVP(
             slot_id=maghrib.id,
-            guest_id="seed-zaid",
-            display_name="Zaid R.",
+            guest_id="seed-ghazali",
+            display_name="Al-Ghazali",
             is_imam=True,
             running_late=False,
         ),
         RSVP(
             slot_id=maghrib.id,
-            guest_id="seed-amina",
-            display_name="Amina S.",
+            guest_id="seed-alfihri",
+            display_name="F. AlFihri",
             is_imam=False,
             running_late=False,
         ),
         RSVP(
             slot_id=maghrib.id,
-            guest_id="seed-hana",
-            display_name="Hana M.",
+            guest_id="seed-aladawiyya",
+            display_name="R. Al-Adawiyya",
             is_imam=False,
             running_late=False,
         ),
