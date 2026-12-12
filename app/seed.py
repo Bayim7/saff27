@@ -55,7 +55,7 @@ def seed_today_if_empty(session: Session) -> bool:
         session,
         name="KHG Prayer Room",
         spot_type="interfaith_room",
-        location_notes="KHG Dorm Mengerstrasse",
+        location_notes="KHG Dorm Mengerstrasse · Open 07:00–17:00 (resident needed after hours)· Wudu in                             hallway restroom · Prayer garments available",
         has_wudu=True,
         has_partition=True,
         status="clear",
@@ -64,7 +64,7 @@ def seed_today_if_empty(session: Session) -> bool:
         session,
         name="Learning Centre Ground Floor — Quiet Corner",
         spot_type="makeshift",
-        location_notes="Ground floor behind the shelves on the right",
+        location_notes="Ground floor behind shelves on the right · Open 08:00–20:00 · Nearest wudu: Ground                             floor restrooms by stairs",
         has_wudu=False,
         has_partition=False,
         status="clear",
@@ -128,7 +128,7 @@ def seed_today_if_empty(session: Session) -> bool:
             slot_id=asr.id,
             guest_id="seed-salahuddin",
             display_name="Salahuddin A.",
-            is_imam=True,
+            is_imam=False,               #criteria for Imam
             running_late=False,
         ),
         RSVP(
