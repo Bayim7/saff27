@@ -174,3 +174,4 @@ def reset_demo_data(session: Session) -> None:
     session.commit()
     seed_today_if_empty(session)
 
+
