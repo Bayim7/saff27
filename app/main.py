@@ -438,6 +438,7 @@ def create_slot(
     iftar_notes: str = Form(""),
     taraweeh_notes: str = Form(""),
     has_extra_mat: bool = Form(False),
+    audience: str = Form("all"),
     volunteer_imam: bool = Form(False),
     session: Session = Depends(get_session),
 ) -> Response:
@@ -483,6 +484,8 @@ def create_slot(
     else:
         notes = iftar_notes.strip()[:120] or None
 
+    clean_audience = "sisters_only" if audience.strip() == "sisters_only" else "all"
+
     new_slot = JamaahSlot(
         spot_id=spot_id,
         prayer_name=clean_prayer,
@@ -491,6 +494,7 @@ def create_slot(
         walk_meetup_time=meetup_tm,
         has_extra_mat=extra_mat,
         iftar_notes=notes,
+        audience=clean_audience,
         created_by_guest_id=guest_id,
     )
     session.add(new_slot)

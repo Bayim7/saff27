@@ -36,6 +36,17 @@ Students often end up praying alone minutes apart simply because they don't know
 
 ---
 
+## Student Feedback & Roadmap
+
+Based on campus usability testing with students at JKU Linz, Saff27 is designed around real student coordination needs and a clear path to multi-campus rollout:
+
+- **Campus-Scoped Workspaces & Chronological Sorting:** Slots are scoped per campus (e.g., *Campus: JKU Linz*) and ordered chronologically by prayer time so growth across universities never clutters a single dashboard.
+- **Anti-Misuse Guardrails for Live Rollout:** While the hackathon demo keeps sign-in friction at zero for instant judging, production campus deployments will layer in university email verification (`.edu` / campus domains) or MSA invite links, per-session rate limiting on slot creation, and one-tap reporting for spam or inaccurate spot statuses.
+- **Self-Declared Imam Coordination:** Any joined student comfortable reciting Al-Fatihah and leading a short Jama'ah can volunteer as Imam (or step up when a card displays **"Needs Imam"**), avoiding awkward last-minute hesitation in shared rooms.
+- **Phase 5 — "Nearby Masjids & Live Hours" Drawer:** For after-hours Fajr and Isha (when dorm prayer rooms close) and Friday Jumu'ah, a dedicated drawer will surface nearby local masjids with live opening hours, khutbah times, and transit directions.
+
+---
+
 ## Tech Stack & Local Setup
 
 - **Backend:** Python 3, FastAPI, SQLModel, PostgreSQL (via `DATABASE_URL`, with automatic local SQLite fallback when unset), `httpx` (Aladhan API), `qrcode` (inline SVG QR codes)

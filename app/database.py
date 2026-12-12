@@ -1,5 +1,6 @@
 import os
 from collections.abc import Generator
+from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine
 
 
@@ -27,8 +28,31 @@ engine = create_engine(
 )
 
 
+def _run_safe_migrations() -> None:
+    """Apply idempotent column migrations on existing databases before queries run."""
+    with engine.begin() as conn:
+        if _is_sqlite:
+            columns = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(jamaahslot)")).fetchall()
+            }
+            if "audience" not in columns:
+                conn.execute(
+                    text(
+                        "ALTER TABLE jamaahslot ADD COLUMN audience VARCHAR NOT NULL DEFAULT 'all'"
+                    )
+                )
+        else:
+            conn.execute(
+                text(
+                    "ALTER TABLE jamaahslot ADD COLUMN IF NOT EXISTS audience VARCHAR NOT NULL DEFAULT 'all'"
+                )
+            )
+
+
 def create_db_and_tables() -> None:
     SQLModel.metadata.create_all(engine)
+    _run_safe_migrations()
 
 
 def get_session() -> Generator[Session, None, None]:

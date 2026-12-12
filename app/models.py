@@ -24,6 +24,7 @@ class JamaahSlot(SQLModel, table=True):
     walk_meetup_time: Optional[str] = Field(default=None)
     has_extra_mat: bool = Field(default=False)
     iftar_notes: Optional[str] = Field(default=None)
+    audience: str = Field(default="all")  # "all" or "sisters_only"
     created_by_guest_id: str
 
     spot: Optional[Spot] = Relationship(back_populates="slots")

@@ -34,8 +34,9 @@ def build_share_payload(
     origin = base_url.rstrip("/")
     target_url = f"{origin}/spots/{slot.spot_id}" if slot.spot_id else f"{origin}/"
 
+    audience_suffix = " (Sisters Only)" if getattr(slot, "audience", "all") == "sisters_only" else ""
     lines = [
-        f"Saff27 · {slot.prayer_name} Jama'ah at {time_str}",
+        f"Saff27 · {slot.prayer_name} Jama'ah at {time_str}{audience_suffix}",
         f"Spot: {spot_name}",
     ]
 

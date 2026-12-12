@@ -75,12 +75,22 @@
     {% endif %}
 
     <div class="flex flex-wrap items-center gap-1.5">
+      {% if slot.audience == "sisters_only" %}
+      <span class="inline-flex items-center rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800 ring-1 ring-inset ring-rose-200/80">
+        Sisters Only
+      </span>
+      {% endif %}
+
       {% if has_imam %}
       <span class="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-200/80">
         <svg class="h-3 w-3 text-teal-600" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path fill-rule="evenodd" d="M16.704 5.29a1 1 0 010 1.414l-7.2 7.2a1 1 0 01-1.414 0l-3.2-3.2a1 1 0 111.414-1.414l2.493 2.493 6.493-6.493a1 1 0 011.414 0z" clip-rule="evenodd" />
         </svg>
         Imam Confirmed
+      </span>
+      {% else %}
+      <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200/80">
+        Needs Imam
       </span>
       {% endif %}
 
@@ -129,6 +139,10 @@
     {% if spot.spot_type == "interfaith_room" %}
     <p class="text-[11px] italic text-slate-400">
       Shared interfaith room — leave it cleaner than you found it
+    </p>
+    {% else %}
+    <p class="text-[11px] italic text-slate-400">
+      Public study space — keep walkways clear, voices low, and pack mats away.
     </p>
     {% endif %}
   </div>
